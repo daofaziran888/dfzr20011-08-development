@@ -20,6 +20,8 @@ from app.services.photo import PhotoService
 from app.services.species import SpeciesService
 from app.services.marker import MarkerService
 from app.services.report import ReportService
+from app.services.rectify import RectifyService
+from app.services.review import RECEIPT_MODULE
 
 router = APIRouter(prefix="/api", tags=["业务资源"])
 
@@ -104,7 +106,9 @@ def create_entry(module: str, payload: EntryPayload) -> ActionResult:
 @router.post("/{module}/{entry_id}/actions", response_model=ActionResult)
 def run_action(module: str, entry_id: int, payload: ActionPayload) -> ActionResult:
     service = require_service(module)
-    entry, message = service.run_action(entry_id, payload.action.strip())
+    entry, message = service.run_action(
+        entry_id, payload.action.strip(), actor=payload.actor, **payload.context()
+    )
     return ActionResult(ok=entry is not None, message=message, entry=entry)
 
 
@@ -122,11 +126,45 @@ def route_detail(route_id: int) -> dict[str, Any]:
     return result
 
 
+@router.get("/cross/rectify/{rectify_id}/review-receipt")
+def rectify_review_receipt(rectify_id: int) -> dict[str, Any]:
+    """复核办理回执：逐轮回执、生效轮次、两份验收的办结裁决与验收证据。"""
+    result = RectifyService().get_review_receipt(rectify_id)
+    if result is None:
+        raise HTTPException(status_code=404, detail=f"整改单 {rectify_id} 不存在或已归档")
+    return result
+
+
 @router.get("/cross/pollution/{pollution_id}/rectifications")
 def pollution_rectifications(pollution_id: int) -> list[dict[str, Any]]:
     """获取污染事件关联的整改督办单。"""
     pollution = PollutionService()
     return pollution.get_rectifications(pollution_id)
+
+
+@router.get("/cross/review/pending")
+def pending_review_receipts(assignee: str | None = Query(default=None)) -> dict[str, Any]:
+    """待办回执：凭复核办理回执找到下一办理人，误撤与补证的情况也在其中。"""
+    rows = [
+        row for row in store.rows(RECEIPT_MODULE)
+        if row.get("办理状态") not in ("已结案", "已撤回")
+    ]
+    if assignee:
+        rows = [row for row in rows if row.get("下一办理人") == assignee]
+    return {
+        "items": rows,
+        "total": len(rows),
+        "assignees": sorted({str(row.get("下一办理人")) for row in rows if row.get("下一办理人")}),
+    }
+
+
+@router.get("/cross/pollution/{pollution_id}/settlement")
+def pollution_settlement(pollution_id: int) -> dict[str, Any]:
+    """污染事件结案核对：只看生效复核，迟到补证单独列出，并给出下一办理人。"""
+    result = PollutionService().settlement_status(pollution_id)
+    if result is None:
+        raise HTTPException(status_code=404, detail=f"污染事件 {pollution_id} 不存在或已归档")
+    return result
 
 
 @router.get("/cross/sample/{sample_id}/photos")

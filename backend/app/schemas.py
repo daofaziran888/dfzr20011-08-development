@@ -29,3 +29,18 @@ class EntryPayload(BaseModel):
 class ActionPayload(BaseModel):
     action: str
     remark: str | None = None
+    actor: str | None = None
+    # 复核办理回执相关上下文：撤回信号、现场复看人、补证影像等
+    signal_id: str | None = None
+    reviewer: str | None = None
+    reason: str | None = None
+    result: str | None = None
+    evidence_date: str | None = None
+    evidence_image: str | None = None
+    evidence_signer: str | None = None
+    signer: str | None = None
+
+    def context(self) -> dict[str, object]:
+        return self.model_dump(
+            exclude={"action", "remark", "actor"}, exclude_none=True
+        )

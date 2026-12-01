@@ -18,8 +18,10 @@ class PatrolRouteService(BaseModuleService):
     ACTION_RULES = {"发布路线": "已确认", "提交确认": "待确认", "撤回记录": "已撤回"}
     NEGATIVE_ACTIONS = ["撤回记录"]
 
-    def _run_action(self, entry_id: int, action: str) -> tuple[dict[str, Any] | None, str]:
-        entry, message = super()._run_action(entry_id, action)
+    def _run_action(
+        self, entry_id: int, action: str, actor: str | None = None, **context: Any
+    ) -> tuple[dict[str, Any] | None, str]:
+        entry, message = super()._run_action(entry_id, action, actor=actor, **context)
         if entry and action == "发布路线":
             # 跨模块数据流：发布路线时自动生成任务派发单
             dispatch = store.auto_generate_dispatch(entry_id)

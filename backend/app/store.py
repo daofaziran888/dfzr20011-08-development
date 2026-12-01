@@ -74,6 +74,20 @@ class Store:
         ).fetchone()
         return json.loads(row[0]) if row else []
 
+    def save(self, module, rows):
+        """在当前事务中写回另一个模块的记录；无事务时单独提交。"""
+        payload = json.dumps(rows, ensure_ascii=False)
+        db = self._active_db()
+        if db:
+            db.execute(
+                "UPDATE modules SET records=? WHERE name=?", (payload, module)
+            )
+            return
+        with closing(self.connect()) as conn, conn:
+            conn.execute(
+                "UPDATE modules SET records=? WHERE name=?", (payload, module)
+            )
+
     def module_names(self):
         return sorted(SEED_ROWS)
 
